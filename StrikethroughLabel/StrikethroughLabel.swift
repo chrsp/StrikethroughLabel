@@ -53,10 +53,9 @@ open class StrikethroughLabel: UILabel {
         }
 
         let lines = self.lines(forLabel: self) ?? []
-        let numberOfLines = lines.count
 
-        for line in 1...numberOfLines {
-            strikeThroughText(line: line, inLines: lines)
+        for (lineIndex, line) in lines.enumerated() {
+            strikeThroughText(line: lineIndex + 1, inLines: lines)
         }
     }
 
@@ -67,24 +66,32 @@ open class StrikethroughLabel: UILabel {
         let attStr = NSMutableAttributedString(string: text)
         attStr.addAttribute(NSAttributedString.Key.font, value: font, range: NSRange(location: 0, length: attStr.length))
 
-        let frameSetter = CTFramesetterCreateWithAttributedString(attStr as CFAttributedString)
-        let path = CGMutablePath()
+        let layoutManager = NSLayoutManager()
+        let textContainer = NSTextContainer(size: CGSize(width: self.frame.width - self.contentEdgeInsets.left - self.contentEdgeInsets.right,
+                height: .greatestFiniteMagnitude))
+        let textStorage = NSTextStorage(attributedString: attStr)
 
-        let size = sizeThatFits(CGSize(width: self.frame.width, height: .greatestFiniteMagnitude))
-        path.addRect(CGRect(x: 0, y: 0, width: size.width, height: size.height), transform: .identity)
+        layoutManager.addTextContainer(textContainer)
+        textStorage.addLayoutManager(layoutManager)
 
-        let frame = CTFramesetterCreateFrame(frameSetter, CFRangeMake(0, attStr.length), path, nil)
-        guard let lines = CTFrameGetLines(frame) as? [Any] else { return nil }
+        textContainer.lineFragmentPadding = 0.0
+        textContainer.lineBreakMode = self.lineBreakMode
+        textContainer.maximumNumberOfLines = 0
+
+        layoutManager.ensureLayout(for: textContainer)
 
         var linesArray: [String] = []
 
-        for line in lines {
-            let lineRef = line as! CTLine
-            let lineRange = CTLineGetStringRange(lineRef)
-            let range = NSRange(location: lineRange.location, length: lineRange.length)
-            let lineString = (text as NSString).substring(with: range)
+        let textRange = NSRange(location: 0, length: attStr.length)
+        layoutManager.enumerateLineFragments(in: textRange) { (fragmentRange, _, _, _) in
+            let lineString = (text as NSString).substring(with: fragmentRange)
             linesArray.append(lineString)
         }
+
+        if self.numberOfLines > 0 {
+            linesArray = Array(linesArray.prefix(self.numberOfLines))
+        }
+
         return linesArray
     }
 
@@ -98,7 +105,7 @@ open class StrikethroughLabel: UILabel {
         textStorage.addLayoutManager(layoutManager)
 
         textContainer.lineFragmentPadding = 0.0
-        textContainer.lineBreakMode = .byWordWrapping
+        textContainer.lineBreakMode = self.lineBreakMode
         textContainer.maximumNumberOfLines = 0
 
         let lastGlyphIndex = layoutManager.glyphIndexForCharacter(at: text.length - 1)
